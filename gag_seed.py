@@ -3,11 +3,14 @@ import random
 import requests
 import json
 
+count = 0
+
 def block_css(route):
-    if route.request.resource_type == "stylesheet":
+    if route.request.resource_type in ["image", "stylesheet", "media", "png"]:
         route.abort()
     else:
         route.continue_()
+images = []
 
 def login_into_roblox(page: Page, username, password):
     print("[1/4] Вход в аккаунт роблокс")
@@ -15,7 +18,14 @@ def login_into_roblox(page: Page, username, password):
     page.locator("#login-username").fill(username)
     page.locator("#login-password").fill(password)
     page.locator("#login-button").click()
-    page.wait_for_url("https://www.roblox.com/home")
+     # Don't wait for an exact URL — wait until we LEAVE the login page
+    try:
+        page.wait_for_url("**/home", timeout=15000)
+    except:
+        # If it didn't go to /home, log where it ended up
+        print(f"    Текущий URL после логина: {page.url}")
+        # Try to proceed anyway
+        page.wait_for_url("**/home", timeout=30000)
     print("[1/4] Успех.")
 def login_gag(page: Page):
     print("[2/4] Вход в gag.gg (надеюсь не пофиксят)")
@@ -35,7 +45,9 @@ def login_gag(page: Page):
     print("вход выполнен")
 
 def vote_gag(page:Page):
+    global count
     print("[3/4] Голосование (не накрутка и не бот)")
+    page.route("**/*", block_css)
     page.goto("https://gag.gg/vote/", wait_until="load")
     swipe_div = page.locator("div.swipe__main")
     swp_button_like = page.locator(".swipe__btn--like")
@@ -49,18 +61,27 @@ def vote_gag(page:Page):
         swipe_div.wait_for(state="visible", timeout=30000)
         while swipe_div.is_visible():
             rand = random.randint(0, 1)
+            image = page.locator("img[loading='eager'].swipe__img").get_attribute("src")
+            images.append(image)
+            print(images)
             if page.get_by_text("That's all for now!").is_visible():
                 print("попытки - все")
                 break
-            if rand == 1:
-                if swp_button_like.is_enabled():
-                    swp_button_like.click(timeout=1000)
-            else:
-                if swp_button_dislike.is_enabled():
-                    swp_button_dislike.click(timeout=1000)
-            page.wait_for_timeout(500)
+            try:
+                if rand == 1:
+                    if swp_button_like.is_enabled():
+                        swp_button_like.click(timeout=1000, force=True)
+                else:
+                    if swp_button_dislike.is_enabled():
+                        swp_button_dislike.click(timeout=1000, force=True)
+            except Exception:
+                print("чет не так(")
+                break
+            page.wait_for_timeout(400)
             if page.locator(".swipe-jackpot").is_visible():
-                print("СЕМЯ ПОЛУЧЕНО!!!!")
+                count += 1
+                print(f"СЕМЯ ПОЛУЧЕНО!!!! Всего за сессию: {count}")
+                
                 page.locator(".swipe-jackpot__btn").click()
         print("попытки закончились")
 def delete_account(page:Page):
@@ -78,7 +99,7 @@ def delete_account(page:Page):
     page.get_by_role("button", name="Delete my data").click()
     print("нажат удалить")
     page.wait_for_url("https://gag.gg/?deleted=1")
-    page.wait_for_timeout(3000)
+    page.wait_for_timeout(4000)
     print("Аккаунт удален (вроде)")
     
 def main():
@@ -87,10 +108,9 @@ def main():
     USERNAME = config["ROBLOX_USERNAME"]
     PASSWORD = config["ROBLOX_PASSWORD"]
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False)
+        browser = p.chromium.launch(headless=False, )
         page = browser.new_page()
-        page.route()
-        login_into_roblox(page)
+        login_into_roblox(page, USERNAME, PASSWORD)
         while True:
             login_gag(page)
             vote_gag(page)
